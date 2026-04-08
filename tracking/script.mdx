@@ -1,0 +1,157 @@
+---
+title: "Tracking script"
+description: "Add the Traffic Source tracking script to your website to capture pageviews, referrers, and UTM parameters."
+keywords: ["tracking script", "pageviews", "t.js", "data-site", "SPA", "single-page app"]
+---
+
+The tracking script is a ~3KB vanilla JavaScript file served from your Traffic Source instance. Add it once to your website and it automatically captures pageviews, referrers, UTM parameters, and affiliate referrals — with no cookies and no third-party data sharing.
+
+## Add the script to your site
+
+<Steps>
+  <Step title="Create a site in the dashboard">
+    Log in to your Traffic Source instance and go to **Sites → Add site**. Give it a name and save. You'll receive a unique site ID (e.g., `a1b2c3d4`).
+  </Step>
+  <Step title="Add the script tag to your website">
+    Paste the following into the `<head>` of every page you want to track. Replace `your-domain.com` with your Traffic Source domain and `YOUR_SITE_ID` with the ID from the previous step.
+
+    ```html
+    <script defer src="https://your-domain.com/t.js" data-site="YOUR_SITE_ID"></script>
+    ```
+
+    The `defer` attribute ensures the script loads without blocking page rendering.
+  </Step>
+</Steps>
+
+<Note>
+  If `data-site` is missing or empty, the script exits immediately and sends no data.
+</Note>
+
+## What is tracked automatically
+
+Once the script is on your page, it tracks the following without any additional configuration:
+
+- **Pageviews** — every page load, including navigation in single-page apps
+- **Referrers** — the full referrer URL and extracted domain
+- **UTM parameters** — all five standard UTM fields from the landing page URL
+- **Screen dimensions** — width and height from `screen.width` / `screen.height`
+- **Affiliate referrals** — the `?ref=` query parameter, persisted across the session in `localStorage`
+
+## SPA support
+
+The script patches `history.pushState` and `history.replaceState`, and listens for `popstate` events. When any of these fire and the URL changes, a new pageview is sent automatically.
+
+```javascript
+history.pushState = function () {
+  pushState.apply(this, arguments);
+  setTimeout(function () {
+    if (location.href !== lastUrl) { lastUrl = location.href; send({ type: 'pageview' }); }
+  }, 0);
+};
+```
+
+The `lastUrl` check ensures duplicate pageviews are not fired when `pushState` is called without an actual URL change — a common pattern in some routers.
+
+## Visitor and session IDs
+
+The script generates and persists two identifiers:
+
+| Identifier | Storage | Lifetime | Purpose |
+|---|---|---|---|
+| Visitor ID (`_ts_vid`) | `localStorage` | Permanent | Identifies the same browser across sessions |
+| Session ID (`_ts_sid`) | `sessionStorage` | 30 minutes of inactivity | Groups pageviews into a single visit |
+
+The session resets after 30 minutes of inactivity. Each time a pageview is sent, the session timestamp is refreshed. Both IDs are also written as cookies (`_ts_vid` and `_ts_sid`) so the server can read them server-side if needed.
+
+IDs are generated as a base-36 timestamp combined with a random suffix:
+
+```javascript
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+}
+```
+
+## The `window.__ts` object
+
+The script exposes a global `window.__ts` object for use in your own JavaScript:
+
+```javascript
+window.__ts = {
+  vid: "<visitor-id>",   // current visitor ID (string)
+  sid: function () { return getSession(); }  // returns current session ID
+}
+```
+
+Call `window.__ts.sid()` rather than reading a stored value directly — calling the function refreshes the session timestamp and ensures the returned ID is still valid.
+
+This object is primarily used for [Stripe conversion tracking](/tracking/stripe-conversions).
+
+## Data sent to `/api/collect`
+
+Every pageview sends a JSON payload via `navigator.sendBeacon` (falling back to `XMLHttpRequest` if `sendBeacon` is unavailable). The endpoint is derived from the script's own `src` URL — so it always points back to your Traffic Source instance.
+
+<ParamField body="type" type="string" required>
+  Event type. Currently always `"pageview"`.
+</ParamField>
+
+<ParamField body="site_id" type="string" required>
+  The site ID from the `data-site` attribute.
+</ParamField>
+
+<ParamField body="visitor_id" type="string" required>
+  The persistent visitor ID stored in `localStorage`.
+</ParamField>
+
+<ParamField body="session_id" type="string" required>
+  The current session ID stored in `sessionStorage`. Refreshes after 30 minutes of inactivity.
+</ParamField>
+
+<ParamField body="url" type="string">
+  The full page URL (`location.href`).
+</ParamField>
+
+<ParamField body="pathname" type="string">
+  The URL path only (`location.pathname`).
+</ParamField>
+
+<ParamField body="hostname" type="string">
+  The domain name (`location.hostname`).
+</ParamField>
+
+<ParamField body="referrer" type="string">
+  The referring URL (`document.referrer`). Empty string if no referrer.
+</ParamField>
+
+<ParamField body="screen_width" type="number">
+  The visitor's screen width in pixels (`screen.width`).
+</ParamField>
+
+<ParamField body="screen_height" type="number">
+  The visitor's screen height in pixels (`screen.height`).
+</ParamField>
+
+<ParamField body="utm_source" type="string">
+  Value of the `utm_source` query parameter. Only included when present.
+</ParamField>
+
+<ParamField body="utm_medium" type="string">
+  Value of the `utm_medium` query parameter. Only included when present.
+</ParamField>
+
+<ParamField body="utm_campaign" type="string">
+  Value of the `utm_campaign` query parameter. Only included when present.
+</ParamField>
+
+<ParamField body="utm_term" type="string">
+  Value of the `utm_term` query parameter. Only included when present.
+</ParamField>
+
+<ParamField body="utm_content" type="string">
+  Value of the `utm_content` query parameter. Only included when present.
+</ParamField>
+
+<ParamField body="ref" type="string">
+  The affiliate slug from `?ref=`. Read from `localStorage` so it persists even if the visitor navigates away from the landing page before converting. Only included when present.
+</ParamField>
+
+The server enriches each event with browser/OS/device data (via `ua-parser-js`) and geo data (via Cloudflare's `cf-ipcountry` and `cf-ipcity` headers).

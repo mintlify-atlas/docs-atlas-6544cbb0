@@ -1,0 +1,139 @@
+---
+title: "Google Search Console"
+description: "Connect Google Search Console to see keyword performance, trends, and opportunities directly in your analytics."
+---
+
+The Google Search Console (GSC) integration brings 90 days of keyword data into Traffic Source. Instead of switching between tools, you can see which queries are driving clicks, how rankings are shifting, and where you have the most room to grow — all on the same screen as your traffic analytics.
+
+<CardGroup cols={2}>
+  <Card title="Winners & losers" icon="arrow-trend-up">
+    Keywords gaining or losing clicks compared to the previous 28-day period.
+  </Card>
+  <Card title="Opportunities" icon="bullseye">
+    Queries ranking in positions 8–20 that are close to page one.
+  </Card>
+  <Card title="Quick wins" icon="bolt">
+    High-impression queries with low CTR — improve the title or meta description to capture more clicks.
+  </Card>
+  <Card title="Keyword explorer" icon="magnifying-glass">
+    Click any keyword to see which pages rank for it, where searchers are located, and the desktop/mobile/tablet split.
+  </Card>
+</CardGroup>
+
+## One-time setup
+
+You only do this once per Traffic Source instance. Everyone using the same instance shares the same Google Cloud OAuth client.
+
+<Steps>
+  <Step title="Create a Google Cloud project">
+    Go to [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate) and create a new project. Name it anything you like (e.g., `Traffic Source`).
+  </Step>
+  <Step title="Enable the Search Console API">
+    In your new project, go to **APIs & Services → Library** and search for **Search Console API**. Click it and then click **Enable**.
+  </Step>
+  <Step title="Configure the OAuth consent screen">
+    Go to **APIs & Services → OAuth consent screen**.
+
+    - Set **User type** to **External**.
+    - Fill in the required app name and support email fields.
+    - Under **Scopes**, add:
+      ```
+      https://www.googleapis.com/auth/webmasters.readonly
+      ```
+    - Under **Test users**, add your Google account (and any other users who will connect).
+
+    Save and continue through all sections.
+  </Step>
+  <Step title="Create OAuth credentials">
+    Go to **APIs & Services → Credentials** and click **Create credentials → OAuth client ID**.
+
+    - **Application type**: Web application
+    - Under **Authorized redirect URIs**, add the URI shown in Traffic Source at **Settings → Integrations**. The URI is auto-detected from your deployed domain and looks like:
+      ```
+      https://your-domain.com/api/auth/google/callback
+      ```
+
+    Click **Create**. Copy the **Client ID** and **Client Secret**.
+  </Step>
+  <Step title="Save credentials in Traffic Source">
+    In Traffic Source, go to **Settings → Integrations**. Paste your **Client ID** and **Client Secret** into the GSC fields and click **Save**.
+  </Step>
+  <Step title="Connect your Google account">
+    Click **Connect Google Search Console**. You will be redirected to Google's OAuth consent screen. Authorize access, and you will be returned to Traffic Source.
+
+    Your Google account is now connected. The connection is stored at the user level — all your sites can use it.
+  </Step>
+</Steps>
+
+<Warning>
+Traffic Source generates an encryption key on first use and stores it in `data/.appkey`. Back up this file alongside your database (`data/analytics.db`). If you lose the key, your stored credentials and refresh tokens cannot be decrypted.
+</Warning>
+
+### Security
+
+Credentials (Client ID and Client Secret) and refresh tokens are encrypted at rest using AES-256-GCM. The encryption key is auto-generated on first use and stored in `data/.appkey`. This file is separate from the database so that a database backup alone does not expose credentials.
+
+## Linking a site to a GSC property
+
+Once your Google account is connected, link individual sites to their Search Console properties.
+
+<Steps>
+  <Step title="Open the Search Console tab">
+    In your site's dashboard, click **Search Console** in the sidebar.
+  </Step>
+  <Step title="Pick a property">
+    Traffic Source loads all verified properties from your connected Google account. Select the property that matches your site's domain.
+
+    If no matching property appears, you need to add and verify your domain in [Google Search Console](https://search.google.com/search-console) first.
+  </Step>
+  <Step title="Link and start sync">
+    Click **Link & start sync**. A backfill runs in the background to fetch the full 90-day window of data. Refresh the page after a moment to see your data.
+  </Step>
+</Steps>
+
+To unlink a site, click **Unlink** in the Search Console tab. All synced keyword data for that site is deleted immediately.
+
+## Data available in Traffic Source
+
+### Summary metrics
+
+The top of the Search Console tab shows four metrics for the selected period, each with a comparison to the previous equivalent period:
+
+- **Clicks** — total organic clicks from Google Search
+- **Impressions** — total times your pages appeared in search results
+- **Avg. CTR** — clicks ÷ impressions
+- **Avg. position** — average ranking position (lower is better)
+
+### Keyword explorer
+
+The keyword explorer lists your top queries ranked by clicks. Click any keyword to expand a drill-down panel showing:
+
+- **Pages ranking for this keyword** — the specific URLs that appear for the query, with clicks, impressions, and position
+- **Where searchers are** — a country breakdown by impressions
+- **Device split** — desktop, mobile, and tablet shares by impressions
+
+This view surfaces data that Google Search Console's own UI does not show on a single screen.
+
+### Insights tabs
+
+The insights panel classifies your keywords into six categories, each computed from a rolling 28-day comparison:
+
+| Tab | Description |
+|---|---|
+| **Winners** | Keywords with more clicks in the current 28-day window than the previous one |
+| **Losers** | Keywords with fewer clicks than the previous period |
+| **Opportunities** | Queries ranking in positions 8–20 — close to page one |
+| **Quick wins** | High-impression queries with low CTR — title/meta optimization candidates |
+| **New** | Keywords that appeared for the first time in the current window |
+| **Lost** | Keywords that had clicks in the previous period but none in the current one |
+
+## Data freshness
+
+- **Backfill**: when you first link a site, Traffic Source fetches the full 90-day window.
+- **Incremental sync**: after the backfill, sync runs hourly. Each site is throttled to at most one sync per 12 hours.
+- **GSC data lag**: Google Search Console data lags approximately 2–3 days. Traffic Source accounts for this by setting the sync end date to 2 days before today.
+- **Retention**: data older than 90 days is automatically pruned after each sync.
+
+<Note>
+The hourly sync runs automatically inside the Traffic Source process via Next.js instrumentation — no external cron job is needed. The sync starts 15 seconds after the server boots and repeats every hour.
+</Note>

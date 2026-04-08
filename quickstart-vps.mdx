@@ -1,0 +1,208 @@
+---
+title: "Self-host on a VPS"
+description: "Deploy Traffic Source on any VPS running Node.js 20+ — own your data with no cloud dependencies."
+---
+
+## Prerequisites
+
+- **Node.js 20+** on your VPS (`node --version` to check)
+- A VPS — $4/mo on Hetzner or $6/mo on DigitalOcean is sufficient
+- A domain name pointed at your VPS
+- A **Cloudflare account** (free tier) for geo data and CDN
+
+## Install and configure
+
+<Steps>
+  <Step title="Clone the repository and install dependencies">
+    SSH into your VPS, then run:
+
+    ```bash
+    git clone https://github.com/mddanishyusuf/traffic-source.git
+    cd traffic-source
+    npm install
+    ```
+  </Step>
+
+  <Step title="Configure environment variables">
+    Create a `.env.production` file in the project root:
+
+    ```bash
+    touch .env.production
+    ```
+
+    Open `.env.production` and set the following values:
+
+    ```env
+    JWT_SECRET=your-random-64-char-hex-string
+    JWT_EXPIRY=7d
+    NEXT_PUBLIC_APP_URL=https://your-domain.com
+    DATABASE_PATH=./data/analytics.db
+    ```
+
+    Generate a secure value for `JWT_SECRET`:
+
+    ```bash
+    openssl rand -hex 32
+    ```
+
+    Paste the output as the value of `JWT_SECRET`.
+
+    | Variable | Required | Default | Description |
+    |---|---|---|---|
+    | `JWT_SECRET` | Yes | — | Random hex string for signing auth tokens |
+    | `JWT_EXPIRY` | No | `7d` | Auth token expiry duration |
+    | `NEXT_PUBLIC_APP_URL` | Yes | — | Public URL of your Traffic Source instance |
+    | `DATABASE_PATH` | No | `./data/analytics.db` | Path to the SQLite database file |
+
+    <Warning>
+      Never commit `.env.production` to version control. It contains your `JWT_SECRET`.
+    </Warning>
+  </Step>
+
+  <Step title="Build and start the app">
+    ```bash
+    npm run build
+    npm start
+    ```
+
+    The app runs on port `3000` by default. Confirm it is running before proceeding.
+  </Step>
+</Steps>
+
+## Set up PM2 for production
+
+Running `npm start` directly will stop when you close your SSH session. Use PM2 to keep the process running and restart it automatically after reboots.
+
+<Steps>
+  <Step title="Install PM2">
+    ```bash
+    npm install -g pm2
+    ```
+  </Step>
+
+  <Step title="Start the app with PM2">
+    ```bash
+    pm2 start npm --name "traffic-source" -- start
+    ```
+  </Step>
+
+  <Step title="Enable auto-restart on reboot">
+    ```bash
+    pm2 startup
+    pm2 save
+    ```
+
+    Run the command that `pm2 startup` prints — it registers the PM2 daemon with your system's init manager.
+  </Step>
+</Steps>
+
+## Configure Nginx as a reverse proxy
+
+Nginx receives incoming HTTP requests and forwards them to the Next.js process on port `3000`.
+
+<Steps>
+  <Step title="Install Nginx">
+    ```bash
+    sudo apt update && sudo apt install nginx -y
+    ```
+  </Step>
+
+  <Step title="Create a server block">
+    Create a new config file at `/etc/nginx/sites-available/trafficsource`:
+
+    ```nginx
+    server {
+        listen 80;
+        server_name your-domain.com;
+
+        location / {
+            proxy_pass http://localhost:3000;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection 'upgrade';
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_cache_bypass $http_upgrade;
+        }
+    }
+    ```
+
+    Replace `your-domain.com` with your actual domain.
+  </Step>
+
+  <Step title="Enable the site and reload Nginx">
+    ```bash
+    sudo ln -s /etc/nginx/sites-available/trafficsource /etc/nginx/sites-enabled/
+    sudo nginx -t
+    sudo systemctl reload nginx
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  Since Cloudflare handles SSL termination, you can use Cloudflare's **Full** or **Full (Strict)** SSL mode instead of running Certbot on the VPS. Full (Strict) requires an Origin CA certificate issued from the Cloudflare dashboard.
+</Note>
+
+## Set up Cloudflare proxy for geo data
+
+Traffic Source reads `cf-ipcountry` and `cf-ipcity` headers to populate country and city analytics. These headers are only present when requests flow through Cloudflare's proxy.
+
+<Steps>
+  <Step title="Add your domain to Cloudflare">
+    Log in to [cloudflare.com](https://cloudflare.com), click **Add a Site**, and follow the setup wizard. The free plan is sufficient.
+  </Step>
+
+  <Step title="Point DNS to your VPS">
+    In Cloudflare DNS, create an **A record**:
+
+    - **Name:** `@` (or your subdomain)
+    - **IPv4 address:** your VPS IP address
+    - **Proxy status:** Proxied (orange cloud enabled)
+  </Step>
+
+  <Step title="Update your nameservers">
+    At your domain registrar, replace the existing nameservers with the two Cloudflare nameservers shown during setup. DNS propagation takes a few minutes to a few hours.
+  </Step>
+</Steps>
+
+Once Cloudflare is proxying traffic, country and city data will start appearing in your analytics dashboard automatically.
+
+## First login
+
+<Steps>
+  <Step title="Visit your domain">
+    Open `https://your-domain.com` in your browser.
+  </Step>
+
+  <Step title="Register your account">
+    Click **Register** and create your admin account.
+
+    <Warning>
+      Only the first user can register. After the first account is created, registration is permanently disabled. Use the credentials you intend to keep.
+    </Warning>
+  </Step>
+
+  <Step title="Add your first site">
+    After logging in, click **Add Site**, enter your website's name and domain, then copy the tracking snippet into your site's `<head>`:
+
+    ```html
+    <script defer src="https://your-domain.com/t.js" data-site="YOUR_SITE_ID"></script>
+    ```
+
+    Replace `your-domain.com` with your Traffic Source domain and `YOUR_SITE_ID` with the ID shown in the dashboard.
+  </Step>
+</Steps>
+
+## Zero-downtime deploys
+
+Once deployed, use the included deploy script to pull the latest changes, build in a temporary directory, swap atomically, and restart PM2 — all without dropping requests:
+
+```bash
+npm run deploy
+```
+
+<Note>
+  The deploy script requires Git and PM2 to be available on the VPS and expects the PM2 process to be named `traffic-source`.
+</Note>

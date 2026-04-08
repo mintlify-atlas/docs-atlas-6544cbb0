@@ -1,0 +1,88 @@
+---
+title: "Multi-site tracking"
+description: "Track multiple websites from a single Traffic Source instance with separate dashboards for each."
+---
+
+One Traffic Source instance can track as many websites as you need. Each site gets its own isolated analytics, conversion data, affiliate program, and Google Search Console connection — all managed from a single login.
+
+## Adding a site
+
+<Steps>
+  <Step title="Open Sites">
+    From any page in the dashboard, click **Sites** in the top navigation bar, or go directly to `/sites`.
+  </Step>
+  <Step title="Click Add site">
+    Click the **Add site** button and fill in two fields:
+
+    - **Domain** — the hostname of the site you are tracking (e.g., `example.com`). Do not include `https://` or a trailing slash.
+    - **Name** — a human-readable label shown in the dashboard (e.g., `My Blog`).
+  </Step>
+  <Step title="Save">
+    Click **Create**. Traffic Source generates a unique site ID and adds the site to your list.
+  </Step>
+</Steps>
+
+<Note>
+Each user account can have multiple sites, but site ownership is per-user. One user cannot see another user's sites. If you are running Traffic Source as a shared instance, each user manages their own sites independently.
+</Note>
+
+## Installing the tracking script
+
+After creating a site, Traffic Source shows you a ready-to-paste tracking snippet:
+
+```html
+<script defer src="https://your-domain.com/t.js" data-site="YOUR_SITE_ID"></script>
+```
+
+Each site has a unique `data-site` value. The script uses this ID to route all collected events to the correct site's database records. Paste the snippet into the `<head>` of every page you want to track on that site.
+
+<Warning>
+Do not share the same snippet across multiple sites. Each site must use its own `data-site` ID. Using the wrong ID will mix data between sites.
+</Warning>
+
+## Per-site isolation
+
+Every feature in Traffic Source is scoped to a single site. Nothing is shared across sites unless you explicitly configure it:
+
+<CardGroup cols={2}>
+  <Card title="Analytics" icon="chart-bar">
+    Pageviews, sessions, geo data, and device breakdowns are separate for each site. Date range filters apply to the current site only.
+  </Card>
+  <Card title="Conversions" icon="circle-dollar-to-slot">
+    Each site stores its own Stripe secret key. Payments are matched to visitor sessions within the same site.
+  </Card>
+  <Card title="Affiliates" icon="users">
+    Affiliates, slugs, and referral tracking are per-site. The same slug can exist on two different sites without conflict.
+  </Card>
+  <Card title="Google Search Console" icon="search">
+    Each site links to its own GSC property. Keyword data, sync schedule, and insights are independent per site.
+  </Card>
+</CardGroup>
+
+## Navigating between sites
+
+The dashboard header includes a site switcher. Click the current site name to open a dropdown listing all your sites. Selecting a site takes you to that site's analytics dashboard.
+
+The URL structure reflects the active site:
+
+```
+/analytics/[siteId]
+/analytics/[siteId]/affiliates
+/analytics/[siteId]/gsc
+```
+
+Bookmarking a site-specific URL takes you directly to that site's view when you return.
+
+## Use cases
+
+<AccordionGroup>
+  <Accordion title="Agency managing client sites">
+    Add each client's domain as a separate site. Each client gets independent dashboards, affiliate tracking, and GSC connections. Use the site switcher to move between clients without logging out.
+  </Accordion>
+  <Accordion title="Personal projects">
+    Track a portfolio of side projects — a blog, a SaaS app, an open-source landing page — from one Traffic Source instance on a $4/mo VPS.
+  </Accordion>
+  <Accordion title="SaaS app and marketing site">
+    Add both `app.example.com` and `example.com` as separate sites. Compare marketing traffic patterns against product usage without mixing data. Connect each to its own GSC property.
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,123 @@
+---
+title: "Affiliate system"
+description: "Create affiliates with custom commission rates, shareable referral links, and public dashboards."
+---
+
+The affiliate system lets you track referral traffic from partners or influencers, attribute conversions to the right affiliate, calculate commission, and share a public performance dashboard with each partner — all without any third-party service.
+
+## Creating an affiliate
+
+<Steps>
+  <Step title="Open the Affiliates page">
+    In your site's dashboard, click **Affiliates** in the sidebar.
+  </Step>
+  <Step title="Click Add Affiliate">
+    Click the **+ Add Affiliate** button to expand the creation form.
+  </Step>
+  <Step title="Fill in the details">
+    Provide three fields:
+
+    - **Name** — the affiliate's display name (e.g., `Jane Smith`)
+    - **Slug** — a short, URL-safe identifier (e.g., `jane-smith`). Slugs must be unique per site.
+    - **Commission %** — the percentage of converted revenue to credit (e.g., `20` for 20%). Leave blank or set to `0` if you are not tracking commission amounts.
+  </Step>
+  <Step title="Create">
+    Click **Create**. The affiliate appears in the table immediately.
+  </Step>
+</Steps>
+
+<Note>
+Slugs must be unique within a site. Attempting to create two affiliates with the same slug returns a validation error.
+</Note>
+
+## The referral link
+
+Each affiliate gets a referral link in the format:
+
+```
+https://your-site.com?ref=affiliate-slug
+```
+
+You can copy this link directly from the affiliate's detail page or from the **Copy Link** button in the affiliates table.
+
+Share this link with your affiliate. When a visitor arrives via this URL, the `?ref=` value is captured and stored.
+
+## How referrals are tracked
+
+The tracking script (`t.js`) handles all referral attribution client-side:
+
+1. On page load, the script checks `location.search` for a `?ref=` parameter.
+2. If found, the value is saved to `localStorage` under the key `_ts_ref`.
+3. On every subsequent pageview — including SPA navigations — the stored `ref` value is included in the payload sent to `/api/collect`.
+4. The collect endpoint looks up the affiliate by `site_id` + `slug`. If found, and if this visitor/session combination has not already been recorded, it inserts a row into `affiliate_visits`.
+
+Because the `ref` value is persisted in `localStorage`, it survives page refreshes and navigation to other pages on the same site. A visitor who clicks a referral link and comes back the next day (in a new session) is still attributed to the same affiliate.
+
+<Tip>
+The referral parameter must be `ref` — the tracking script only reads `?ref=`. Other parameter names are ignored.
+</Tip>
+
+## Conversion attribution
+
+When a referred visitor completes a Stripe payment, Traffic Source automatically credits the affiliate:
+
+1. Traffic Source polls Stripe every 60 seconds for new completed checkout sessions.
+2. For each payment, it matches the `ts_visitor_id` metadata field to a visitor in the database.
+3. If that visitor has an `affiliate_visits` record, the conversion's `affiliate_id` is set accordingly.
+
+The affiliate's detail page then shows the conversion with the payment amount and date.
+
+<Info>
+Conversion attribution requires passing `window.__ts.vid` and `window.__ts.sid()` as metadata when creating a Stripe Checkout Session. See the [Stripe conversions](/tracking/stripe-conversions) page for the full setup.
+</Info>
+
+## Affiliate performance dashboard
+
+Each affiliate's detail page shows a full breakdown of their performance over the selected date range:
+
+- **Visits** — total pageviews from this affiliate's referral link
+- **Unique visitors** — distinct visitors attributed to this affiliate
+- **Conversions** — number of Stripe payments attributed to this affiliate
+- **Revenue** — total payment value in USD
+- **Conversion rate** — conversions ÷ unique visitors
+- **Commission** — revenue × commission rate (shown only if commission rate > 0)
+
+The page also includes a visits-over-time chart, top landing pages, and a table of recent conversions with date, email, amount, and original traffic source.
+
+## Public affiliate dashboards
+
+You can generate a shareable link for each affiliate so they can view their own stats without needing a Traffic Source account.
+
+<Steps>
+  <Step title="Open the affiliate's detail page">
+    Click any affiliate in the affiliates table to open their detail view.
+  </Step>
+  <Step title="Generate a partner dashboard link">
+    In the **Partner Dashboard Link** panel, click **Generate Link**.
+  </Step>
+  <Step title="Share the link">
+    Copy the generated URL and send it to your affiliate. The link resolves to a public read-only view of their stats.
+  </Step>
+</Steps>
+
+The share link is backed by a random token stored on the affiliate record. To revoke access, click **Revoke** — the token is deleted and the old URL stops working immediately.
+
+<Warning>
+Anyone with the share link can view the affiliate's stats. Revoke and regenerate the link if you need to cut off access.
+</Warning>
+
+## Viewing all affiliates
+
+The main affiliates table shows every affiliate for the site with a summary row:
+
+| Column | Description |
+|---|---|
+| Affiliate | Display name |
+| Slug | The `ref` value used in referral links |
+| Visits | Total pageviews attributed to this affiliate |
+| Visitors | Unique visitors attributed to this affiliate |
+| Conversions | Number of attributed Stripe payments |
+| Revenue | Total attributed revenue |
+| Conv. rate | Conversions ÷ unique visitors |
+
+Click any row to open the affiliate's full detail page.

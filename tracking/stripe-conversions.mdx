@@ -1,0 +1,96 @@
+---
+title: "Stripe conversion tracking"
+description: "Automatically attribute Stripe payments to visitor sessions — no webhooks required."
+keywords: ["Stripe", "conversion tracking", "checkout", "payments", "attribution", "ts_visitor_id", "ts_session_id"]
+---
+
+Traffic Source connects to the Stripe API and polls for completed checkout sessions every 60 seconds. When a payment includes visitor tracking metadata, it is automatically matched to the originating session — giving you attribution data for every conversion without any webhook configuration.
+
+## How it works
+
+1. The [tracking script](/tracking/script) assigns each visitor a persistent ID and a session ID.
+2. When your code creates a Stripe Checkout Session, you pass those IDs in the `metadata` field.
+3. Traffic Source polls `stripe.checkout.sessions.list` every 60 seconds for completed payments from the last 24 hours.
+4. For each paid session, it reads `ts_visitor_id` and `ts_session_id` from the metadata, looks up the matching session record, and writes a conversion — including UTM attribution and referrer data.
+
+No webhooks. No additional infrastructure. No manual event tracking.
+
+## Setup
+
+<Steps>
+  <Step title="Add your Stripe secret key">
+    In your Traffic Source dashboard, go to the site you want to track, then open **Settings**. Paste your Stripe secret key (starts with `sk_live_` or `sk_test_`) into the **Stripe Secret Key** field and save.
+
+    <Warning>
+      Use a restricted Stripe API key with read-only access to Checkout Sessions and Charges. Never use your publishable key here.
+    </Warning>
+  </Step>
+  <Step title="Add the tracking script to your site">
+    If you haven't already, add the tracking script to your website. The script must be present on the page where users initiate checkout so that `window.__ts` is available.
+
+    ```html
+    <script defer src="https://your-domain.com/t.js" data-site="YOUR_SITE_ID"></script>
+    ```
+
+    See [Tracking script](/tracking/script) for full setup instructions.
+  </Step>
+  <Step title="Pass visitor IDs when creating a Checkout Session">
+    In your server-side checkout code, read `window.__ts.vid` and `window.__ts.sid()` from the browser and pass them as metadata when creating the Stripe Checkout Session:
+
+    ```javascript
+    const session = await stripe.checkout.sessions.create({
+      // ...your checkout config
+      metadata: {
+        ts_visitor_id: window.__ts.vid,
+        ts_session_id: window.__ts.sid(),
+      },
+    });
+    ```
+
+    <Note>
+      `window.__ts.sid()` is a function — call it with `()` to get the current session ID. Calling it also refreshes the session timeout, which keeps the session alive through the checkout flow.
+    </Note>
+  </Step>
+</Steps>
+
+## Visitor ID vs. session ID
+
+The tracking script exposes two values on `window.__ts`:
+
+| Property | Type | Description |
+|---|---|---|
+| `window.__ts.vid` | String | Persistent visitor ID. Stored in `localStorage` — survives across browser sessions and tabs. |
+| `window.__ts.sid()` | Function | Returns the current session ID. Stored in `sessionStorage` — resets after 30 minutes of inactivity. |
+
+Pass **both** in the metadata. If `ts_session_id` is present, Traffic Source uses it to look up UTM and referrer data directly. If only `ts_visitor_id` is available, it falls back to the visitor's most recent session.
+
+## How matching works
+
+When Traffic Source processes a completed Stripe Checkout Session, it:
+
+1. Reads `ts_visitor_id` and `ts_session_id` from `session.metadata`.
+2. Looks up the session record by `ts_session_id` to get UTM source, medium, campaign, and referrer domain.
+3. If no session record is found (e.g., the session expired), it falls back to the most recent session for that visitor ID.
+4. Checks for affiliate attribution by looking up the visitor ID in `affiliate_visits`.
+5. Writes a row to the `conversions` table with the amount, currency, status, and all attribution data.
+
+Each payment is deduplicated by `payment_intent_id` — reprocessing the same payment never creates a duplicate conversion.
+
+Refunds are also handled: Traffic Source polls recent charges and marks any matched conversion as `refunded` if the charge has been refunded.
+
+## Viewing conversion data
+
+In the Traffic Source dashboard, open any site and go to the **Conversions** tab. You'll see:
+
+- Payment amount and currency
+- Matched session and visitor
+- UTM source, medium, and campaign
+- Referrer domain
+- Affiliate attribution (if applicable)
+
+## Notes
+
+- **Polling interval** — Stripe is polled every 60 seconds. New conversions appear within about a minute of payment.
+- **Lookback window** — Each poll covers completed sessions from the last 24 hours. Payments older than 24 hours when the key is added will not be imported.
+- **No webhook setup** — Traffic Source does not use Stripe webhooks. You do not need to configure any webhook endpoints in the Stripe dashboard.
+- **Test mode** — You can use a `sk_test_` key during development. Test payments will appear in your conversions list the same way live payments do.

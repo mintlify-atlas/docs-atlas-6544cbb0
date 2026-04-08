@@ -1,0 +1,89 @@
+---
+title: "Deploy on Railway"
+description: "One-click deploy Traffic Source to Railway — live in under a minute with no VPS setup required."
+---
+
+Railway handles the infrastructure so you don't need to provision a server, install Node.js, or configure Nginx. Your Traffic Source instance is running in under a minute.
+
+## Prerequisites
+
+None. Railway provisions everything automatically.
+
+## Deploy
+
+<Steps>
+  <Step title="Click Deploy on Railway">
+    Open the one-click deploy page and click **Deploy Now**:
+
+    [![Deploy on Railway](https://railway.app/button.svg)](https://railway.com/deploy/traffic-source)
+
+    Railway will fork the repository into your account and begin provisioning a service.
+  </Step>
+
+  <Step title="Set environment variables">
+    Before the first deploy completes, open the service in the Railway dashboard and navigate to **Variables**. Add the following:
+
+    | Variable | Required | Description |
+    |---|---|---|
+    | `JWT_SECRET` | Yes | A random hex string used to sign auth tokens. Generate one with `openssl rand -hex 32`. |
+    | `NEXT_PUBLIC_APP_URL` | Yes | The public URL Railway assigns to your service (e.g. `https://traffic-source-production.up.railway.app`). |
+    | `DATABASE_PATH` | No | Path to the SQLite file. Defaults to `./data/analytics.db`. |
+
+    <Warning>
+      Set `JWT_SECRET` before the app finishes deploying. If you leave it unset, the app will start but authentication will not work correctly.
+    </Warning>
+
+    <Note>
+      You can find the Railway-assigned URL under **Settings → Networking** in the service panel. Set `NEXT_PUBLIC_APP_URL` to that URL, then redeploy if needed.
+    </Note>
+  </Step>
+
+  <Step title="Wait for the build to finish">
+    Railway builds and deploys the Next.js app automatically. The first build takes about 60–90 seconds. Watch the **Deploy Logs** tab for the line:
+
+    ```
+    ✓ Ready on http://localhost:3000
+    ```
+
+    Once you see it, the service is live.
+  </Step>
+
+  <Step title="Register your account">
+    Visit your Railway URL and click **Register**. Create your admin account.
+
+    <Warning>
+      Traffic Source only allows one registration. After the first user is created, the registration page is permanently disabled. Make sure you register with the credentials you intend to use.
+    </Warning>
+  </Step>
+
+  <Step title="Add your first site">
+    After logging in:
+
+    1. Click **Add Site** in the dashboard.
+    2. Enter your website's name and domain.
+    3. Copy the tracking snippet that appears and paste it into the `<head>` of your website:
+
+    ```html
+    <script defer src="https://your-railway-url.up.railway.app/t.js" data-site="YOUR_SITE_ID"></script>
+    ```
+
+    Replace `your-railway-url.up.railway.app` with your actual Railway URL and `YOUR_SITE_ID` with the ID shown in the dashboard.
+  </Step>
+</Steps>
+
+## Optional: Cloudflare for geo data
+
+Traffic Source reads the `cf-ipcountry` and `cf-ipcity` headers that Cloudflare automatically injects. Without them, country and city data will not appear in your analytics.
+
+<Note>
+  This step requires a custom domain. Railway's auto-generated `.up.railway.app` subdomain bypasses Cloudflare proxying.
+</Note>
+
+To enable geo tracking:
+
+1. Add a custom domain to your Railway service under **Settings → Networking → Custom Domain**.
+2. Add your domain to Cloudflare (free plan).
+3. In Cloudflare DNS, create an A record or CNAME pointing to your Railway service's hostname.
+4. Enable the orange cloud (proxy) toggle next to the record.
+
+Cloudflare will now forward country and city headers with every request.

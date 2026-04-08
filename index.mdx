@@ -1,97 +1,80 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Traffic Source"
+description: "Open-source, self-hosted web analytics with real-time pageviews, conversion tracking, and affiliate management — no cookies, no monthly fees, fully yours."
 ---
 
-## Setting up
+Traffic Source is a self-hosted web analytics platform you deploy once and own forever. It tracks pageviews, sessions, referrers, UTM campaigns, conversions, and affiliate referrals — all from a single lightweight script that doesn't use cookies and never shares data with third parties.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Deploy on Railway" icon="train" href="/quickstart-railway">
+    One-click deploy — live in under a minute, no VPS setup needed
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Self-host on a VPS" icon="server" href="/quickstart-vps">
+    Run on any $4/mo VPS with full control over your data
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Add the tracking script" icon="code" href="/tracking/script">
+    A single script tag gets you pageviews, referrers, and UTM tracking
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Track conversions" icon="circle-dollar-to-slot" href="/tracking/stripe-conversions">
+    Connect Stripe and automatically attribute payments to sessions
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Why Traffic Source?
 
-Everything you need to create world-class documentation.
+Most analytics tools are expensive, ship your data to third parties, and require cookie banners. Traffic Source fixes all three:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+- **No monthly fees** — deploy once, run forever on $4/mo hardware
+- **No data sharing** — everything stays on your server
+- **No cookies** — visitors are identified via localStorage, no consent banner needed
+- **No webhooks** — Stripe conversions sync automatically via polling every 60 seconds
 
-## Need inspiration?
+## Key features
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="Analytics dashboard" icon="chart-line" href="/features/analytics-dashboard">
+    Real-time visitors, pageviews, bounce rate, session duration, geo data, and device breakdowns
+  </Card>
+  <Card title="Affiliate system" icon="users" href="/features/affiliate-system">
+    Create affiliates with custom commission rates and shareable public dashboards
+  </Card>
+  <Card title="Google Search Console" icon="magnifying-glass" href="/features/google-search-console">
+    Drill into keyword performance with pages, countries, and devices in one view
+  </Card>
+  <Card title="Multi-site" icon="globe" href="/features/multi-site">
+    Track multiple websites from a single Traffic Source instance
+  </Card>
+</CardGroup>
+
+## How it works
+
+<Steps>
+  <Step title="Deploy Traffic Source">
+    Deploy to Railway with one click, or install on any VPS running Node.js 20+. The app runs on port 3000 with a zero-config SQLite database.
+  </Step>
+  <Step title="Register your account">
+    Visit your domain and register. Only the first user can register — after that, registration is closed to protect your instance.
+  </Step>
+  <Step title="Add a site">
+    Create a site in the dashboard. You'll get a unique site ID and a tracking script snippet.
+  </Step>
+  <Step title="Add the script to your website">
+    Paste the script tag into your website's `<head>`. Pageviews, referrers, and UTM parameters start flowing in immediately.
+  </Step>
+  <Step title="Connect integrations (optional)">
+    Add your Stripe secret key for conversion tracking, or connect Google Search Console for keyword analytics.
+  </Step>
+</Steps>
+
+## Tech stack
+
+Traffic Source is built with Next.js 16, React 19, and SQLite (via better-sqlite3). There are no external databases, no message queues, and no infrastructure to manage beyond a single Node.js process.
+
+| Component | Technology |
+|-----------|-----------|
+| Framework | Next.js 16 + React 19 |
+| Database | SQLite with WAL mode |
+| Auth | JWT with httpOnly cookies |
+| Payments | Stripe API (polling, no webhooks) |
+| Geo data | Cloudflare proxy headers |
+| Tracking script | ~3KB vanilla JS, SPA-aware |

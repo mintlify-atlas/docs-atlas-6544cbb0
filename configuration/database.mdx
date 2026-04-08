@@ -1,0 +1,92 @@
+---
+title: "Database"
+description: "Traffic Source uses SQLite with WAL mode — zero setup, no external services, automatic migrations."
+---
+
+Traffic Source uses SQLite via [better-sqlite3](https://github.com/WiseLibs/better-sqlite3). There is no external database to provision or manage — the database is a single file on disk.
+
+## Configuration
+
+The database file location is controlled by the `DATABASE_PATH` environment variable. If the variable is not set, the database defaults to `./data/analytics.db` relative to the project root.
+
+```env
+DATABASE_PATH=./data/analytics.db
+```
+
+Traffic Source creates the directory automatically on first startup if it does not already exist.
+
+## WAL mode
+
+The database is opened with WAL (Write-Ahead Logging) journal mode and a 5-second busy timeout:
+
+```
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
+```
+
+WAL mode allows concurrent reads while a write is in progress, which prevents the analytics collection endpoint from blocking dashboard queries during high traffic. Foreign key enforcement is also enabled to maintain referential integrity across all tables.
+
+## Automatic migrations
+
+Migrations run automatically every time the server starts, before handling any requests. They are non-destructive and tracked in a `_migrations` table. A migration only runs once — if it has already been applied, it is skipped.
+
+You do not need to run any migration commands manually.
+
+## The data/ directory
+
+After first startup, the `data/` directory contains:
+
+| File | Description |
+|------|-------------|
+| `analytics.db` | The SQLite database (all analytics data) |
+| `.appkey` | AES-256-GCM encryption key for Google Search Console credentials |
+
+<Warning>
+  Back up both `analytics.db` and `.appkey` together. If you restore the database without the matching `.appkey`, the stored GSC refresh tokens cannot be decrypted and your Search Console connection will stop working.
+</Warning>
+
+## Backup
+
+Copy the database file while the app is running. WAL mode makes live copies safe.
+
+```bash
+cp ./data/analytics.db ./data/analytics-backup-$(date +%Y%m%d).db
+```
+
+Also back up the encryption key:
+
+```bash
+cp ./data/.appkey ./data/.appkey.backup
+```
+
+For automated backups, add both commands to a cron job. Store the copies on a separate disk or remote storage.
+
+## Schema overview
+
+The database schema is created and evolved through numbered migrations. The current tables are:
+
+| Table | Description |
+|-------|-------------|
+| `users` | Registered accounts (only one user can register per instance) |
+| `sites` | Tracked websites, each with an optional Stripe secret key |
+| `sessions` | Visitor sessions, including geo, device, UTM, and bounce data |
+| `page_views` | Individual pageview events linked to sessions |
+| `conversions` | Stripe payment events matched to sessions and visitors |
+| `daily_stats` | Pre-aggregated per-site daily totals |
+| `affiliates` | Affiliate records with slugs, commission rates, and share tokens |
+| `affiliate_visits` | Visits arriving via affiliate referral links |
+| `app_settings` | Key-value store for instance-level settings (e.g., OAuth credentials) |
+| `gsc_connections` | Google OAuth refresh tokens per user |
+| `gsc_site_links` | Links between sites and their GSC properties |
+| `gsc_daily` | Per-query, per-page GSC performance data |
+| `gsc_daily_pages` | Page-level GSC aggregates |
+| `gsc_daily_totals` | Site-level daily GSC totals |
+| `gsc_daily_countries` | Country-level GSC breakdowns |
+| `gsc_daily_devices` | Device-level GSC breakdowns |
+| `gsc_trends` | 28-day keyword trend summaries (winners, losers, opportunities) |
+| `_migrations` | Tracks which migrations have been applied |
+
+<Note>
+  The schema is append-only. New migrations add tables or columns; they never drop or rename existing ones. This keeps upgrades safe and rollbacks straightforward.
+</Note>

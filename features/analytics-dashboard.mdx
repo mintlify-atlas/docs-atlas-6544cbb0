@@ -1,0 +1,131 @@
+---
+title: "Analytics dashboard"
+description: "Understand your traffic with real-time pageviews, session metrics, geo data, and device breakdowns."
+---
+
+The analytics dashboard gives you a single view of everything happening across your site — from live visitors right now to long-term traffic trends broken down by source, location, and device.
+
+## How data is collected
+
+Every site you add to Traffic Source gets a unique site ID and a lightweight tracking snippet (~3 KB). Add the snippet to your site's `<head>` and data starts flowing immediately.
+
+```html
+<script defer src="https://your-domain.com/t.js" data-site="YOUR_SITE_ID"></script>
+```
+
+When a visitor loads a page, `t.js` fires a `POST` request to `/api/collect` with:
+
+- Visitor ID (persisted in `localStorage` and a cookie)
+- Session ID (persisted in `sessionStorage`, expires after 30 minutes of inactivity)
+- URL, pathname, hostname, and referrer
+- UTM parameters extracted from the query string
+- Screen dimensions
+- Any affiliate `?ref=` value stored in `localStorage`
+
+The server parses the `User-Agent` header to detect browser, OS, and device type, and reads Cloudflare proxy headers (`cf-ipcountry`, `cf-ipcity`) for geo data. No external IP lookup service is required.
+
+### SPA support
+
+The tracking script patches `history.pushState` and `history.replaceState` and listens for `popstate` events. A new pageview is sent whenever the URL changes, so single-page apps are tracked correctly without any extra configuration.
+
+## Real-time metrics
+
+The top of the dashboard shows a live strip of key numbers for your selected date range:
+
+| Metric | Description |
+|---|---|
+| **Live visitors** | Sessions active in the last 5 minutes |
+| **Pageviews** | Total page loads recorded |
+| **Sessions** | Unique visit sessions |
+| **Bounce rate** | Sessions where only one page was viewed |
+| **Session duration** | Average time from first to last pageview in a session |
+
+## Traffic sources
+
+The traffic sources panel breaks down where your visitors are coming from:
+
+- **Referrers** — the hostname of the referring URL (e.g., `google.com`, `twitter.com`)
+- **UTM source** — the `utm_source` query parameter
+- **UTM medium** — the `utm_medium` query parameter
+- **UTM campaign** — the `utm_campaign` query parameter
+
+All five UTM parameters (`source`, `medium`, `campaign`, `term`, `content`) are captured and stored per session, so you can filter and drill down on any of them.
+
+<Tip>
+UTM parameters are captured at session start and attributed to every pageview in that session. If a visitor arrives via `?utm_source=newsletter` and views three pages, all three are attributed to `newsletter`.
+</Tip>
+
+## Geo data
+
+Country and city are detected from Cloudflare proxy headers:
+
+- `cf-ipcountry` — two-letter ISO country code
+- `cf-ipcity` — city name
+
+<Info>
+Geo data requires your domain to be proxied through Cloudflare. With the free Cloudflare plan, enable the orange cloud (proxy) toggle for your DNS A record. Cloudflare injects these headers automatically — no changes to your app are needed.
+</Info>
+
+The dashboard displays country and city breakdowns ranked by session count.
+
+## Device and browser breakdown
+
+The collect endpoint uses [ua-parser-js](https://github.com/faisalman/ua-parser-js) to parse the `User-Agent` header into structured fields stored on each session:
+
+- **Browser** — name and version (e.g., Chrome 124)
+- **OS** — name and version (e.g., macOS 14)
+- **Device type** — `desktop`, `mobile`, or `tablet`
+- **Screen resolution** — width × height in pixels, sent directly by the tracking script
+
+Device type falls back to screen width when `ua-parser-js` does not return a type: narrower than 768 px is classified as mobile, 768–1023 px as tablet, and 1024 px and above as desktop.
+
+## Visitor journeys
+
+Every session records an ordered sequence of pageviews. The visitor journeys panel replays the full path a visitor took before converting — every page they viewed from entry to exit.
+
+This lets you answer questions like:
+
+- Which pages do converting visitors pass through?
+- Where do visitors drop off before reaching checkout?
+- What is the most common path from the homepage to signup?
+
+## User flow
+
+The **Flow** tab visualizes how visitors navigate through your site as a tree diagram. Starting from the most common entry page, it shows the top paths visitors take at each step.
+
+You can configure the flow view with three parameters:
+
+| Parameter | Default | Max | Description |
+|-----------|---------|-----|-------------|
+| Root page | Auto (most common entry) | — | Starting page for the flow tree |
+| Depth | 4 | 6 | How many pages deep to expand |
+| Top N | 3 | 5 | How many branches to show per node |
+
+Toggle **Converters only** to restrict the flow to visitors who completed a Stripe payment — showing only the paths that led to conversion.
+
+Flow data is cached for 60 seconds per site/date range combination. Changing the root page or depth is instant after the first load.
+
+## Conversions panel
+
+If you have connected Stripe, the overview dashboard includes a conversions summary:
+
+- **Total conversions** — number of completed payments in the selected period
+- **Total revenue** — sum of payment amounts
+- **Average order value** — mean payment amount
+- **Conversion rate** — conversions ÷ sessions
+
+Revenue by traffic source is shown as a breakdown table, so you can see which channels drive the most revenue — not just the most traffic.
+
+## Date range filtering
+
+Use the date range picker to filter all dashboard panels simultaneously. The following presets are available:
+
+| Preset | Window |
+|---|---|
+| Last 24 hours | 1 day |
+| Last 7 days | 7 days |
+| Last 30 days | 30 days |
+| Last 90 days | 90 days |
+| Last 12 months | 365 days |
+
+You can also pick a custom start and end date. All queries use the `from` and `to` dates to filter sessions and pageviews.

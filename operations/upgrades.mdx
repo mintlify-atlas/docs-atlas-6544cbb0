@@ -1,0 +1,113 @@
+---
+title: "Upgrading"
+description: "Keep Traffic Source up to date with zero downtime using the included deploy script."
+---
+
+Upgrading Traffic Source means pulling the latest code and building it. The included deploy script handles both steps and swaps the new build into place while the app keeps serving traffic.
+
+## How upgrades work
+
+The deploy script (`scripts/deploy.sh`) runs as `npm run deploy` and performs the upgrade in five steps: pull the latest commit, build into a temp directory, swap the directories atomically, and restart PM2. Your app continues serving the previous build until the swap is done.
+
+Database migrations run automatically on startup — there are no manual migration commands to run.
+
+## Using the deploy script
+
+This is the recommended upgrade path:
+
+```bash
+npm run deploy
+```
+
+That's it. The script handles everything: `git pull`, the build, the directory swap, and the PM2 restart.
+
+<Note>
+  The deploy script uses `yarn build` internally. If `yarn` isn't installed on your
+  server, run `npm install -g yarn` first, or edit `scripts/deploy.sh` to use
+  `npm run build` instead.
+</Note>
+
+## Manual upgrade steps
+
+If you need more control over the process — for example, to review changes before applying them — you can upgrade step by step:
+
+<Steps>
+  <Step title="Pull the latest changes">
+    ```bash
+    git pull
+    ```
+
+    Review the changelog or commit history to understand what's changed before proceeding.
+  </Step>
+  <Step title="Install any new dependencies">
+    ```bash
+    npm install
+    ```
+  </Step>
+  <Step title="Build the app">
+    ```bash
+    npm run build
+    ```
+  </Step>
+  <Step title="Restart the app">
+    ```bash
+    pm2 restart traffic-source
+    ```
+  </Step>
+</Steps>
+
+## Database migrations
+
+Traffic Source runs all pending database migrations automatically when the app starts. You don't need to run any migration commands manually — just restart the process and migrations apply on boot.
+
+<Info>
+  Back up your database before upgrading. While migrations are designed to be safe,
+  having a recent backup lets you roll back quickly if something goes wrong.
+</Info>
+
+## Verify the upgrade
+
+After the deploy completes, confirm the app is running and serving traffic:
+
+```bash
+# Check that PM2 shows the process as online
+pm2 status
+
+# Tail the logs to make sure startup completed without errors
+pm2 logs traffic-source --lines 50
+```
+
+Look for the Next.js "ready" message in the logs. If you see errors, check the [rolling back](#rolling-back) section below.
+
+## Rolling back
+
+If the upgrade caused a problem, restore from a backup taken before the upgrade:
+
+<Steps>
+  <Step title="Stop the app">
+    ```bash
+    pm2 stop traffic-source
+    ```
+  </Step>
+  <Step title="Restore the database">
+    ```bash
+    cp /backups/analytics-20240115.db ./data/analytics.db
+    ```
+
+    Use the backup from immediately before the upgrade.
+  </Step>
+  <Step title="Revert the code">
+    ```bash
+    git log --oneline -10
+    git checkout <previous-commit-hash>
+    npm run build
+    ```
+  </Step>
+  <Step title="Restart the app">
+    ```bash
+    pm2 start traffic-source
+    ```
+  </Step>
+</Steps>
+
+See the [Backups](/operations/backups) page for how to set up automated daily backups before your next upgrade.

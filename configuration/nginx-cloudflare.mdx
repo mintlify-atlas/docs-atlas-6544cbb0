@@ -1,0 +1,104 @@
+---
+title: "Nginx and Cloudflare"
+description: "Set up Nginx as a reverse proxy and Cloudflare for SSL, CDN, and geo data."
+---
+
+Traffic Source runs on port 3000. In a VPS deployment you'll typically put Nginx in front of it as a reverse proxy, and route traffic through Cloudflare for SSL termination and CDN. Cloudflare also provides the geo headers that power country and city tracking.
+
+## Why Cloudflare
+
+Cloudflare's free plan gives you:
+
+- **SSL** — no need to manage certificates yourself
+- **CDN** — static assets are cached at the edge
+- **Geo headers** — `cf-ipcountry` and `cf-ipcity` are injected into every request automatically
+
+The collect endpoint (`/api/collect`) reads these headers to record the visitor's country and city. Without Cloudflare in front, those fields will be `null` for all sessions.
+
+<Info>
+  Country and city data is the only feature that requires Cloudflare. Everything else — pageviews, referrers, UTM parameters, conversions, and affiliate tracking — works without it.
+</Info>
+
+## Nginx configuration
+
+<Steps>
+  <Step title="Install Nginx">
+    ```bash
+    sudo apt update && sudo apt install nginx -y
+    ```
+  </Step>
+  <Step title="Create a site config">
+    Create `/etc/nginx/sites-available/traffic-source` with the following content, replacing `your-domain.com` with your actual domain:
+
+    ```nginx
+    server {
+        listen 80;
+        server_name your-domain.com;
+
+        location / {
+            proxy_pass http://localhost:3000;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection 'upgrade';
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_cache_bypass $http_upgrade;
+        }
+    }
+    ```
+  </Step>
+  <Step title="Enable the site and reload Nginx">
+    ```bash
+    sudo ln -s /etc/nginx/sites-available/traffic-source /etc/nginx/sites-enabled/
+    sudo nginx -t
+    sudo systemctl reload nginx
+    ```
+  </Step>
+</Steps>
+
+## Cloudflare setup
+
+<Steps>
+  <Step title="Add your domain to Cloudflare">
+    Sign up for a free Cloudflare account at [cloudflare.com](https://cloudflare.com) and add your domain. Cloudflare will scan your existing DNS records.
+  </Step>
+  <Step title="Update your nameservers">
+    At your domain registrar, replace the existing nameservers with the two Cloudflare nameservers shown during setup. DNS propagation typically takes a few minutes to a few hours.
+  </Step>
+  <Step title="Add a DNS A record">
+    In the Cloudflare DNS dashboard, add an A record pointing your domain to your VPS IP address.
+
+    | Type | Name | Content | Proxy status |
+    |------|------|---------|--------------|
+    | A | `@` | `your.vps.ip` | Proxied (orange cloud) |
+
+    Make sure the **Proxy status** is set to **Proxied** (orange cloud icon). This is what enables Cloudflare to inject geo headers and handle SSL.
+  </Step>
+  <Step title="Set SSL mode">
+    In the Cloudflare dashboard, go to **SSL/TLS** and set the encryption mode to **Full** or **Full (Strict)**.
+
+    - **Full** — Cloudflare encrypts traffic to your origin using any certificate, including self-signed
+    - **Full (Strict)** — requires a valid certificate on your origin; use Cloudflare's [Origin CA certificate](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/) to generate one at no cost
+
+    <Tip>
+      Full (Strict) is the more secure option. Install a Cloudflare Origin CA certificate on your server and Nginx will serve it to Cloudflare while Cloudflare serves a trusted certificate to visitors.
+    </Tip>
+  </Step>
+</Steps>
+
+## How geo data works
+
+When a visitor loads your tracked website, the tracking script sends a request to your Traffic Source instance's `/api/collect` endpoint. Because Cloudflare proxies the request, it injects two headers:
+
+| Header | Example value | Used for |
+|--------|--------------|----------|
+| `cf-ipcountry` | `US` | Two-letter ISO country code |
+| `cf-ipcity` | `New York` | City name |
+
+The collect endpoint reads these headers and stores them on the session. They appear in the dashboard as the **Country** and **City** dimensions.
+
+<Warning>
+  If your domain is not proxied through Cloudflare (i.e., the orange cloud is grey/off), these headers will not be present and all sessions will show no country or city data.
+</Warning>

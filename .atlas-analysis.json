@@ -1,0 +1,86 @@
+{
+  "projectType": "saas",
+  "projectName": "Traffic Source",
+  "projectDescription": "Open-source, self-hosted web analytics with real-time pageviews, traffic sources, conversion tracking, and affiliate management — deploy in one click with no cookies and no third-party data sharing.",
+  "theme": "luma",
+  "primaryColor": "#040404",
+  "lightColor": null,
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart-railway",
+              "quickstart-vps"
+            ]
+          },
+          {
+            "group": "Tracking",
+            "pages": [
+              "tracking/script",
+              "tracking/utm-parameters",
+              "tracking/stripe-conversions"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/analytics-dashboard",
+              "features/affiliate-system",
+              "features/google-search-console",
+              "features/multi-site"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment-variables",
+              "configuration/database",
+              "configuration/nginx-cloudflare"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/deployment",
+              "operations/backups",
+              "operations/upgrades"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time pageviews, sessions, bounce rate, and session duration",
+    "Traffic source tracking with UTM parameter support",
+    "Geo tracking via Cloudflare headers (country and city)",
+    "Device, browser, and OS breakdown",
+    "Stripe conversion tracking with polling-based sync (no webhooks)",
+    "Affiliate system with custom commission rates and public dashboards",
+    "Google Search Console integration with keyword analytics",
+    "Visitor journey replays showing pages viewed before conversion",
+    "Multi-site support from a single dashboard",
+    "Lightweight ~3KB tracking script with SPA support",
+    "Privacy-first: no cookies, fully self-hosted",
+    "Zero-config SQLite database with automatic migrations"
+  ],
+  "publicApiSurface": [
+    "POST /api/collect — Ingest pageview events from the tracking script",
+    "GET /api/analytics/[siteId]/* — Analytics query endpoints",
+    "GET/POST /api/sites — Site management (list, create)",
+    "GET/PUT/DELETE /api/sites/[id] — Individual site operations",
+    "POST /api/auth/login — User authentication",
+    "POST /api/auth/register — First-user registration",
+    "GET/POST /api/settings/integrations — OAuth and API key settings",
+    "GET /api/stripe/* — Stripe sync and conversion endpoints",
+    "GET /api/cron/* — Scheduled sync jobs (GSC, Stripe polling)",
+    "window.__ts.vid — Visitor ID exposed for Stripe metadata",
+    "window.__ts.sid() — Session ID exposed for Stripe metadata"
+  ]
+}

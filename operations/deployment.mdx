@@ -1,0 +1,132 @@
+---
+title: "Production deployment"
+description: "Run Traffic Source in production with PM2, zero-downtime deploys, and automatic restarts."
+---
+
+Traffic Source runs as a standard Node.js process on port 3000. In production, PM2 manages the process: it restarts the app if it crashes and re-launches it automatically after a reboot.
+
+## Running with PM2
+
+<Steps>
+  <Step title="Install PM2">
+    Install PM2 globally on your server:
+
+    ```bash
+    npm install -g pm2
+    ```
+  </Step>
+  <Step title="Start the app">
+    Start Traffic Source under PM2 with the name `traffic-source`:
+
+    ```bash
+    pm2 start npm --name "traffic-source" -- start
+    ```
+
+    The app will be available on port 3000.
+  </Step>
+  <Step title="Enable startup on reboot">
+    Generate and run the startup hook so PM2 (and your app) survive a server reboot:
+
+    ```bash
+    pm2 startup
+    ```
+
+    Run the command that PM2 prints, then save the current process list:
+
+    ```bash
+    pm2 save
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  The README uses `trafficsource` as the PM2 process name, but the deploy script
+  looks for `traffic-source`. Use `traffic-source` so the deploy script can restart
+  the process without extra configuration.
+</Note>
+
+## Zero-downtime deploys
+
+The included deploy script at `scripts/deploy.sh` is wired up as `npm run deploy`. It performs a zero-downtime upgrade in five steps:
+
+1. **Pull** — runs `git pull` to fetch the latest commit
+2. **Clean** — removes any leftover `.next-temp` or `.next-backup` directories
+3. **Build** — compiles the Next.js app into `.next-temp` (the live `.next` directory is untouched)
+4. **Swap** — moves the current `.next` to `.next-backup`, then moves `.next-temp` to `.next` atomically
+5. **Restart** — runs `pm2 restart traffic-source`
+
+Because the build happens in a separate directory, the running process keeps serving the old build until the swap is complete. The window where the app is unavailable is limited to the PM2 restart, which typically takes under a second.
+
+### The deploy script
+
+```bash
+#!/bin/bash
+
+# Zero-downtime deployment script
+# Builds in a temp folder and swaps when complete
+
+set -e  # Exit on any error
+
+# Configuration
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="$PROJECT_DIR/.next"
+TEMP_BUILD_DIR="$PROJECT_DIR/.next-temp"
+BACKUP_BUILD_DIR="$PROJECT_DIR/.next-backup"
+PM2_PROCESS="traffic-source"
+
+# Step 1: Pull latest changes
+git pull
+
+# Step 2: Clean up any previous temp/backup directories
+rm -rf "$TEMP_BUILD_DIR" "$BACKUP_BUILD_DIR"
+
+# Step 3: Build to temp directory
+NEXT_BUILD_DIR=".next-temp" yarn build
+
+# Step 4: Swap directories atomically
+mv "$BUILD_DIR" "$BACKUP_BUILD_DIR"
+mv "$TEMP_BUILD_DIR" "$BUILD_DIR"
+rm -rf "$BACKUP_BUILD_DIR"
+
+# Step 5: Restart PM2
+pm2 restart "$PM2_PROCESS"
+```
+
+To run a deploy:
+
+```bash
+npm run deploy
+```
+
+<Warning>
+  The deploy script uses `yarn build` internally. Make sure `yarn` is available on your
+  server (`npm install -g yarn`), or edit `scripts/deploy.sh` to use `npm run build` instead.
+</Warning>
+
+## Monitoring with PM2
+
+```bash
+# Check process status
+pm2 status
+
+# Tail live logs
+pm2 logs traffic-source
+
+# Interactive process monitor (CPU, memory, log stream)
+pm2 monit
+```
+
+## Environment
+
+The app listens on port 3000 by default. Set `NEXT_PUBLIC_APP_URL` to your public domain in `.env.production` and use Nginx or Cloudflare as a reverse proxy in front of port 3000.
+
+See the [Nginx and Cloudflare](/configuration/nginx-cloudflare) page for a ready-to-use Nginx config.
+
+## Process management summary
+
+| Behavior | How it works |
+|----------|-------------|
+| Auto-restart on crash | PM2 restarts the process automatically |
+| Auto-start on reboot | `pm2 startup` + `pm2 save` registers a system service |
+| Zero-downtime deploy | `npm run deploy` builds in temp, swaps atomically, restarts PM2 |
+| Log access | `pm2 logs traffic-source` streams stdout and stderr |

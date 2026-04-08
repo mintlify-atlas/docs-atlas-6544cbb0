@@ -1,0 +1,73 @@
+---
+title: "Environment variables"
+description: "Configure Traffic Source with environment variables before deploying."
+---
+
+Traffic Source reads configuration from environment variables at startup. Create a `.env.production` file in the project root and set the values below before building.
+
+## Full template
+
+```env
+JWT_SECRET=your-random-64-char-hex-string
+JWT_EXPIRY=7d
+NEXT_PUBLIC_APP_URL=https://your-domain.com
+DATABASE_PATH=./data/analytics.db
+```
+
+## Variables
+
+<ParamField path="JWT_SECRET" type="string" required>
+  A random hex string used to sign and verify authentication tokens. Any user who obtains this value can forge valid login sessions.
+
+  Generate a secure value with:
+
+  ```bash
+  openssl rand -hex 32
+  ```
+
+  This produces a 64-character hex string. Use the full output — do not shorten it.
+
+  <Warning>
+    Never commit `JWT_SECRET` to source control. Rotate it by setting a new value and restarting the app — all existing sessions will be invalidated.
+  </Warning>
+</ParamField>
+
+<ParamField path="JWT_EXPIRY" type="string" default="7d">
+  How long an authentication token remains valid before the user must log in again. Accepts any value supported by the `jsonwebtoken` library: `7d`, `24h`, `30m`, etc.
+
+  If omitted, tokens expire after 7 days.
+</ParamField>
+
+<ParamField path="NEXT_PUBLIC_APP_URL" type="string" required>
+  The public URL of your Traffic Source instance, including the scheme and without a trailing slash. This is used to generate the Google Search Console OAuth redirect URI and other absolute links.
+
+  Examples:
+  - `https://analytics.your-domain.com`
+  - `https://your-domain.com`
+
+  <Note>
+    This variable is embedded into the client-side bundle at build time (the `NEXT_PUBLIC_` prefix makes it available in the browser). You must rebuild the app if you change it.
+  </Note>
+</ParamField>
+
+<ParamField path="DATABASE_PATH" type="string" default="./data/analytics.db">
+  Path to the SQLite database file, relative to the project root. Traffic Source creates the directory automatically if it does not exist.
+
+  Change this if you want to store the database on a mounted volume or a different disk:
+
+  ```env
+  DATABASE_PATH=/mnt/data/analytics.db
+  ```
+
+  See [Database](/configuration/database) for backup and migration details.
+</ParamField>
+
+<ParamField path="CRON_SECRET" type="string">
+  An optional secret for protecting cron endpoints. If set, requests to cron routes must include this value. Leave unset if you do not use external cron triggers.
+
+  Generate a secure value with:
+
+  ```bash
+  openssl rand -hex 32
+  ```
+</ParamField>

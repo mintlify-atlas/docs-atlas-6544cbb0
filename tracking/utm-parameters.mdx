@@ -1,0 +1,94 @@
+---
+title: "UTM parameters"
+description: "Traffic Source automatically captures all five UTM parameters from landing page URLs."
+keywords: ["UTM", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "campaign tracking"]
+---
+
+UTM parameters are query string values you append to URLs to identify where your traffic is coming from. When a visitor lands on a page with UTM parameters in the URL, Traffic Source captures all five and stores them against the session — so you can see exactly which campaigns, channels, and ads are driving visits and conversions.
+
+## The five parameters
+
+| Parameter | Purpose | Example value |
+|---|---|---|
+| `utm_source` | The platform or site that sent the traffic | `twitter`, `newsletter`, `google` |
+| `utm_medium` | The marketing channel | `social`, `email`, `cpc` |
+| `utm_campaign` | The specific campaign name | `launch-week`, `black-friday` |
+| `utm_term` | The paid keyword (used in search ads) | `web analytics`, `self-hosted` |
+| `utm_content` | Differentiates links within the same campaign | `hero-button`, `sidebar-link` |
+
+## How they are captured
+
+When the tracking script loads, it reads UTM parameters from the current page URL using `URLSearchParams`:
+
+```javascript
+function getUtm() {
+  var p = new URLSearchParams(location.search);
+  var u = {};
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'].forEach(function (k) {
+    var v = p.get(k);
+    if (v) u[k] = v;
+  });
+  return u;
+}
+```
+
+Only parameters that are present in the URL are included in the payload — parameters with no value are skipped.
+
+UTM values are captured at the **session level**. When a new session starts, the script records the UTM parameters from that landing page URL and stores them with the session record. Subsequent pageviews within the same session do not overwrite the original UTM values.
+
+<Info>
+  UTM parameters are only captured from the URL where the visitor first lands, not from URLs they navigate to later. This preserves accurate attribution for the original traffic source.
+</Info>
+
+## Where to see UTM data
+
+In the Traffic Source dashboard, go to the **Traffic Sources** section of any site. You can filter and break down traffic by:
+
+- Source (`utm_source`)
+- Medium (`utm_medium`)
+- Campaign (`utm_campaign`)
+
+UTM data also flows through to conversion records, so you can see which campaigns drove paying customers — not just visits.
+
+## Example URLs
+
+Use a consistent naming convention across your campaigns. Here are examples for common use cases:
+
+**Email newsletter:**
+```
+https://yoursite.com/pricing?utm_source=newsletter&utm_medium=email&utm_campaign=april-2026
+```
+
+**Paid search ad:**
+```
+https://yoursite.com/landing?utm_source=google&utm_medium=cpc&utm_campaign=brand&utm_term=self+hosted+analytics
+```
+
+**Social post with two link variants:**
+```
+https://yoursite.com?utm_source=twitter&utm_medium=social&utm_campaign=launch&utm_content=thread-top
+https://yoursite.com?utm_source=twitter&utm_medium=social&utm_campaign=launch&utm_content=thread-bottom
+```
+
+**Partner or sponsor:**
+```
+https://yoursite.com?utm_source=pod-syntax-fm&utm_medium=podcast&utm_campaign=sponsorship-q2
+```
+
+<Tip>
+  Keep `utm_source` and `utm_medium` lowercase and consistent. Traffic Source treats `Twitter` and `twitter` as different sources.
+</Tip>
+
+## Storage schema
+
+UTM values are stored in the `sessions` table, one column per parameter:
+
+| Column | Type | Description |
+|---|---|---|
+| `utm_source` | `TEXT` | Value of `utm_source` at session start |
+| `utm_medium` | `TEXT` | Value of `utm_medium` at session start |
+| `utm_campaign` | `TEXT` | Value of `utm_campaign` at session start |
+| `utm_term` | `TEXT` | Value of `utm_term` at session start |
+| `utm_content` | `TEXT` | Value of `utm_content` at session start |
+
+All five columns are nullable — they are `NULL` when the visitor arrived without UTM parameters. When a Stripe payment is matched to a session, `utm_source`, `utm_medium`, and `utm_campaign` are copied to the `conversions` table for attribution reporting.

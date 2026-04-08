@@ -1,0 +1,75 @@
+---
+title: "Introduction"
+description: "Traffic Source is an open-source, self-hosted web analytics platform — no cookies, no third parties, and no monthly fees."
+---
+
+## What is Traffic Source?
+
+Traffic Source is a self-hosted web analytics platform built on Next.js and SQLite. You deploy it once — on a $4/mo VPS or in one click on Railway — and it runs indefinitely with no ongoing costs and no external dependencies.
+
+It collects pageviews, sessions, referrers, UTM campaign data, conversions, and affiliate referrals through a lightweight (~3 KB) tracking script that you add to your website.
+
+## How it differs from other analytics tools
+
+| | Traffic Source | Google Analytics | Plausible / Fathom |
+|---|---|---|---|
+| Self-hosted | Yes | No | Optional |
+| Cookie-free | Yes | No | Yes |
+| Stripe conversions | Yes | No | No |
+| Affiliate tracking | Yes | No | No |
+| Monthly fee | $0 | Free / paid | $9–19/mo |
+| Data ownership | You | Google | Vendor |
+
+## Privacy model
+
+Traffic Source identifies visitors using `localStorage` — no cookies are set for tracking purposes. This means:
+
+- No cookie banner is required in most jurisdictions (consult your legal counsel for your specific case)
+- Ad blockers that block third-party scripts will not block `t.js`, because it is served from your own domain
+- All data stays on the server you control — nothing is sent to any third party
+
+## Architecture overview
+
+```text
+Your website
+  └─ <script src="https://your-domain.com/t.js" data-site="ID">
+       └─ POST /api/collect  ──►  Traffic Source instance
+                                    └─ SQLite database (./data/analytics.db)
+                                    └─ Stripe polling (every 60s, via instrumentation.js)
+                                    └─ GSC sync (every hour, via instrumentation.js)
+```
+
+The Traffic Source process is a single Next.js app with:
+- **API routes** for data collection, analytics queries, auth, and integrations
+- **SQLite** (via `better-sqlite3`) with WAL mode — no external database
+- **Background jobs** running inside the process via Next.js instrumentation (no cron required)
+- **Cloudflare** (optional) for geo headers (`cf-ipcountry`, `cf-ipcity`)
+
+## Tech stack
+
+| Component | Technology |
+|-----------|-----------|
+| Framework | Next.js 16 + React 19 |
+| Database | SQLite with WAL mode (better-sqlite3) |
+| Auth | JWT with httpOnly cookies |
+| Payments | Stripe API polling — no webhooks |
+| Geo data | Cloudflare proxy headers |
+| Tracking script | ~3 KB vanilla JS, SPA-aware |
+| Charts | Recharts |
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Deploy on Railway" icon="train" href="/quickstart-railway">
+    One-click deploy — live in under a minute
+  </Card>
+  <Card title="Self-host on a VPS" icon="server" href="/quickstart-vps">
+    Full control, runs on $4/mo hardware
+  </Card>
+  <Card title="Add the tracking script" icon="code" href="/tracking/script">
+    Get pageviews, referrers, and UTMs with one script tag
+  </Card>
+  <Card title="Track Stripe conversions" icon="circle-dollar-to-slot" href="/tracking/stripe-conversions">
+    Attribute payments to visitor sessions automatically
+  </Card>
+</CardGroup>

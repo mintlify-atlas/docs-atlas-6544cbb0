@@ -1,0 +1,110 @@
+---
+title: "Backups"
+description: "Back up your Traffic Source data with a simple file copy — there's only one file to protect."
+---
+
+Traffic Source stores everything in two files: a SQLite database and an encryption key file. Both live in the `data/` directory. Backing up means copying those two files somewhere safe.
+
+## What to back up
+
+| File | Default path | Contents |
+|------|-------------|----------|
+| `analytics.db` | `./data/analytics.db` (or the path set in `DATABASE_PATH`) | All analytics events, sites, sessions, conversions, affiliates, and user accounts |
+| `.appkey` | `./data/.appkey` | AES-256-GCM encryption key for Google Search Console credentials |
+
+<Warning>
+  Back up `.appkey` alongside the database. If you restore `analytics.db` without the
+  matching `.appkey`, your Google Search Console connection will be broken and cannot
+  be recovered — the stored credentials are encrypted with that key.
+</Warning>
+
+## Manual backup
+
+```bash
+# Back up the database
+cp ./data/analytics.db ./data/analytics-backup-$(date +%Y%m%d).db
+
+# Back up the encryption key
+cp ./data/.appkey ./data/.appkey.backup
+```
+
+Run these commands from your Traffic Source project directory. SQLite's WAL mode makes file copies safe while the app is running — no need to stop the process.
+
+## Automated daily backup with cron
+
+Add an entry to your crontab (`crontab -e`) to back up at 2 AM every day:
+
+```bash
+# Back up Traffic Source database daily at 2 AM
+0 2 * * * cp /path/to/data/analytics.db /backups/analytics-$(date +\%Y\%m\%d).db
+```
+
+Replace `/path/to/data/` with the absolute path to your `data/` directory, and `/backups/` with wherever you want backups stored.
+
+<Tip>
+  Back up `.appkey` on the same schedule. It rarely changes, but keeping it in sync
+  with the database makes restores simpler.
+</Tip>
+
+## Backup rotation
+
+To keep only the last 30 days of backups and avoid filling your disk:
+
+```bash
+# Keep the last 30 daily backups, delete older ones
+0 3 * * * find /backups -name "analytics-*.db" -mtime +30 -delete
+```
+
+Adjust `+30` to however many days of history you want to retain.
+
+## Restoring from backup
+
+<Steps>
+  <Step title="Stop the app">
+    ```bash
+    pm2 stop traffic-source
+    ```
+  </Step>
+  <Step title="Replace the database file">
+    ```bash
+    cp /backups/analytics-20240115.db ./data/analytics.db
+    ```
+
+    Use the backup file name that matches the point in time you want to restore to.
+  </Step>
+  <Step title="Restore the encryption key (if needed)">
+    If you're also restoring `.appkey`:
+
+    ```bash
+    cp ./data/.appkey.backup ./data/.appkey
+    ```
+  </Step>
+  <Step title="Restart the app">
+    ```bash
+    pm2 start traffic-source
+    ```
+  </Step>
+</Steps>
+
+## The `.appkey` file
+
+When you first connect Google Search Console, Traffic Source auto-generates a random AES-256-GCM key and writes it to `data/.appkey`. OAuth credentials and refresh tokens are encrypted with this key before being stored in the database.
+
+If the key is lost or mismatched with the database:
+
+- Existing GSC connections will stop working
+- You will need to reconnect Google Search Console from scratch
+- No analytics data is lost — only the GSC integration is affected
+
+## Recommended backup destinations
+
+Keep at least two copies in different locations:
+
+- **Local copy** — a separate directory on the same server, useful for quick restores
+- **Remote storage** — an S3-compatible bucket, Backblaze B2, or an offsite server via `rsync`
+
+For remote backups with `rsync`:
+
+```bash
+rsync -az ./data/analytics.db ./data/.appkey user@backup-server:/backups/traffic-source/
+```
